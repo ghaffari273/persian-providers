@@ -176,6 +176,7 @@ Zarinpal, PayPing and Sepehr allow reversal for 30 minutes and NextPay for 20. S
 | <img src="docs/assets/providers/sabanovin.png" height="20" alt=""> Sabanovin | `sabanovin` | ✅ | ✅ | ✅ | ✅ | ✅ | [Docs](https://sabanovin.com/documentation) |
 | <img src="docs/assets/providers/melipayamak.png" height="20" alt=""> MeliPayamak | `melipayamak` | ✅ | ✅ | — | — | ✅ | [REST client](https://github.com/Melipayamak/melipayamak-php) |
 | <img src="docs/assets/providers/farapayamak.png" height="20" alt=""> FaraPayamak | `farapayamak` | ✅ | ✅ | — | — | ✅ | [REST client](https://github.com/Farapayamak/PHP) |
+| <img src="docs/assets/providers/onesms.svg" height="20" alt=""> OneSMS | `onesms` | ✅ | ✅ | — | — | ✅ | No public docs |
 
 ```php
 sms('smsir')->to('09120000000')->message('Your order is ready.')->send();
@@ -198,11 +199,12 @@ $scheduled = sms('kavenegar')
 $balance = sms('smsir')->balance();
 ```
 
-- Messages go out from the configured `line` unless you pass another one. SMS.ir, Sabanovin, MeliPayamak and FaraPayamak need a line.
-- Pattern variables are named for Sabanovin, SMS.ir and Ghasedak, positional for MeliPayamak and FaraPayamak, and `token`, `token2`, `token3`, `token10` and `token20` for Kavenegar.
+- Messages go out from the configured `line` unless you pass another one. SMS.ir, Sabanovin, MeliPayamak, FaraPayamak and OneSMS need a line.
+- Pattern variables are named for Sabanovin, SMS.ir and Ghasedak, positional for MeliPayamak, FaraPayamak and OneSMS, and `token`, `token2`, `token3`, `token10` and `token20` for Kavenegar.
 - Use `supportsBatch()`, `supportsSchedule()` and `supportsBalance()` to check what a provider can do.
 - `header($text)` and `footer($text)` add a line before or after the message. `footer()` defaults to the opt-out text `لغو 11`.
 - Sabanovin scheduling needs the `intl` extension.
+- OneSMS support follows its Postman collection v1.7. Numbers starting with `09` are sent as `989...`.
 
 ## Inquiries
 

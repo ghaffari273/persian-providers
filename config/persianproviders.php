@@ -113,6 +113,11 @@ return [
             'password' => env('FARAPAYAMAK_PASSWORD', ''),
             'line' => env('FARAPAYAMAK_LINE', ''),
         ],
+
+        'onesms' => [
+            'token' => env('ONESMS_TOKEN', ''),
+            'line' => env('ONESMS_LINE', ''),
+        ],
     ],
 
     'inquiry' => [

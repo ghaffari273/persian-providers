@@ -14,6 +14,7 @@ use Larevio\PersianProviders\Sms\Providers\Farapayamak;
 use Larevio\PersianProviders\Sms\Providers\Ghasedak;
 use Larevio\PersianProviders\Sms\Providers\Kavenegar;
 use Larevio\PersianProviders\Sms\Providers\Melipayamak;
+use Larevio\PersianProviders\Sms\Providers\OneSms;
 use Larevio\PersianProviders\Sms\Providers\Sabanovin;
 use Larevio\PersianProviders\Sms\Providers\SmsIr;
 use SensitiveParameter;
@@ -40,6 +41,7 @@ abstract class SmsProvider extends Provider
             'sabanovin' => Sabanovin::class,
             'melipayamak' => Melipayamak::class,
             'farapayamak' => Farapayamak::class,
+            'onesms' => OneSms::class,
             default => throw new ConfigurationException("Unknown SMS provider '$name'."),
         };
 

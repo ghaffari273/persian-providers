@@ -3,6 +3,8 @@
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use Larevio\PersianProviders\Exceptions\AuthenticationException;
+use Larevio\PersianProviders\Exceptions\ConfigurationException;
+use Larevio\PersianProviders\Exceptions\InvalidResponseException;
 use Larevio\PersianProviders\Exceptions\ProviderException;
 use Larevio\PersianProviders\Sms\Abstracts\SmsProvider;
 
@@ -150,4 +152,108 @@ it('gives every Ghasedak bulk send the required client reference', function () {
     SmsProvider::make('ghasedak')->sendBulk(['09120000000'], 'Hello');
 
     Http::assertSent(fn ($request) => is_string($request['clientReferenceId']) && $request['clientReferenceId'] !== '' && ! isset($request['lineNumber']));
+});
+
+it('sends OneSMS messages with the fields in its Postman collection', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://connect.onesms.ir/v1/send/quick' => Http::response(['id' => 274])]);
+
+    $gateway = SmsProvider::make('onesms', ['token' => 'key', 'line' => '9890002999']);
+
+    expect($gateway->sendBulk(['09120000000', '989120000001'], 'سلام'))->toBeTrue()
+        ->and($gateway->send('09120000000', 'سلام', '9890003000'))->toBeTrue();
+    Http::assertSent(fn ($request) => $request->data() === ['from' => '9890002999', 'to' => ['989120000000', '989120000001'], 'body' => 'سلام']
+        && $request->hasHeader('X-API-Key', 'key'));
+    Http::assertSent(fn ($request) => $request->data() === ['from' => '9890003000', 'to' => ['989120000000'], 'body' => 'سلام']);
+    Http::assertSentCount(2);
+});
+
+it('sends OneSMS pattern variables as an object keyed by position', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://connect.onesms.ir/v1/send/pattern' => Http::response(['id' => 274])]);
+
+    expect(sms('onesms')->to('09120000000')->templateId('login')->sendPattern(['1234', 56]))->toBeTrue();
+    Http::assertSent(fn ($request) => $request['from'] === '9890002999' && $request['to'] === ['989120000000'] && $request['pattern'] === 'login'
+        && str_contains($request->body(), '"data":{"0":"1234","1":"56"}')
+        && $request->hasHeader('X-API-Key', 'key'));
+});
+
+it('rejects invalid OneSMS input before sending', function ($template, $args, $to) {
+    Http::swap(new Factory);
+    Http::fake();
+
+    expect(fn () => SmsProvider::make('onesms')->sendPattern($template, $args, $to))->toThrow(InvalidArgumentException::class);
+    Http::assertNothingSent();
+})->with([
+    ['', ['1234'], '09120000000'],
+    [12, ['1234'], '09120000000'],
+    ['login', ['code' => '1234'], '09120000000'],
+    ['login', [['1234']], '09120000000'],
+    ['login', ['1234'], ' '],
+]);
+
+it('requires a OneSMS line and token before sending', function ($config, $setting) {
+    Http::swap(new Factory);
+    Http::fake();
+
+    expect(fn () => SmsProvider::make('onesms', $config)->send('09120000000', 'Hello'))->toThrow(ConfigurationException::class, "The '$setting' setting for 'onesms' is empty.");
+    Http::assertNothingSent();
+})->with([
+    [['line' => ''], 'line'],
+    [['token' => ''], 'token'],
+]);
+
+it('reports OneSMS authentication failures with the provider code', function ($status, $message) {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response(['code' => 104, 'message' => $message], $status)]);
+
+    try {
+        SmsProvider::make('onesms')->send('09120000000', 'Hello');
+        $this->fail('Expected an authentication failure.');
+    } catch (AuthenticationException $e) {
+        expect($e->providerCode)->toBe(104)->and($e->getMessage())->toBe($message);
+    }
+})->with([
+    [401, 'API key is required'],
+    [403, 'Invalid API key'],
+]);
+
+it('does not treat OneSMS errors or malformed replies as sent', function ($reply, $exception) {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => $reply]);
+
+    expect(fn () => SmsProvider::make('onesms')->send('09120000000', 'Hello'))->toThrow($exception);
+    Http::assertSentCount(1);
+})->with([
+    'validation error' => fn () => [Http::response(['code' => 105, 'message' => 'Invalid request'], 400), ProviderException::class],
+    'error code on HTTP 200' => fn () => [Http::response(['code' => 105, 'message' => 'Invalid request']), ProviderException::class],
+    'server error' => fn () => [Http::response(['message' => 'Unavailable'], 500), ProviderException::class],
+    'non-JSON error' => fn () => [Http::response('Bad gateway', 502), ProviderException::class],
+    'non-JSON success' => fn () => [Http::response('OK'), InvalidResponseException::class],
+    'redirect' => fn () => [Http::response('', 302), InvalidResponseException::class],
+]);
+
+it('reads the OneSMS balance from its observed reply', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://connect.onesms.ir/v1/account/balance' => Http::response(['balance' => 6400, 'code' => 0])]);
+
+    $balance = sms('onesms')->balance();
+
+    expect($balance->amount)->toBe('6400')->and($balance->unit)->toBeNull();
+});
+
+it('does not advertise OneSMS batch or scheduled sending', function () {
+    Http::swap(new Factory);
+    Http::fake();
+
+    $sms = sms('onesms');
+
+    expect($sms->supportsBatch())->toBeFalse()->and($sms->supportsSchedule())->toBeFalse()->and($sms->supportsBalance())->toBeTrue();
+    expect(fn () => $sms->sendBatch([['phone' => '09120000000', 'text' => 'Hello']]))->toThrow(BadMethodCallException::class);
+    Http::assertNothingSent();
 });

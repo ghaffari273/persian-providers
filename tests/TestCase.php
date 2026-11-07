@@ -42,6 +42,7 @@ class TestCase extends Orchestra
             'smsir' => ['token' => 'key', 'line' => '3000'],
             'kavenegar' => ['token' => 'key', 'line' => ''],
             'ghasedak' => ['token' => 'key', 'line' => ''],
+            'onesms' => ['token' => 'key', 'line' => '9890002999'],
         ]);
         $app['config']->set('persianproviders.inquiry', [
             'default' => 'zohal',
