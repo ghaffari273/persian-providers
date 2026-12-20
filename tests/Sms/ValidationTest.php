@@ -44,7 +44,7 @@ it('rejects empty direct bulk messages for every SMS provider', function ($name)
     expect(fn () => SmsProvider::make($name)->sendBulk([], 'hello'))->toThrow(InvalidArgumentException::class);
     expect(fn () => SmsProvider::make($name)->sendBulk(['09120000000'], '   '))->toThrow(InvalidArgumentException::class);
     Http::assertNothingSent();
-})->with(['melipayamak', 'farapayamak', 'kavenegar', 'smsir', 'ghasedak', 'sabanovin']);
+})->with(['melipayamak', 'farapayamak', 'kavenegar', 'smsir', 'ghasedak', 'sabanovin', 'onesms', 'farazsms']);
 
 it('sends the configured sender line unless a call names one', function () {
     Http::fake(['*' => Http::response(['status' => 1])]);
@@ -60,4 +60,4 @@ it('requires a sender line where the provider has no default', function ($name) 
     expect(fn () => SmsProvider::make($name, ['line' => ''])->send('09120000000', 'Hello'))
         ->toThrow(ConfigurationException::class, "'line'");
     Http::assertNothingSent();
-})->with(['smsir', 'melipayamak', 'sabanovin']);
+})->with(['smsir', 'melipayamak', 'sabanovin', 'farazsms']);

@@ -11,6 +11,7 @@ use Larevio\PersianProviders\Exceptions\InvalidResponseException;
 use Larevio\PersianProviders\Sms\Data\SmsBalance;
 use Larevio\PersianProviders\Sms\Data\SmsSubmission;
 use Larevio\PersianProviders\Sms\Providers\Farapayamak;
+use Larevio\PersianProviders\Sms\Providers\Farazsms;
 use Larevio\PersianProviders\Sms\Providers\Ghasedak;
 use Larevio\PersianProviders\Sms\Providers\Kavenegar;
 use Larevio\PersianProviders\Sms\Providers\Melipayamak;
@@ -41,6 +42,7 @@ abstract class SmsProvider extends Provider
             'sabanovin' => Sabanovin::class,
             'melipayamak' => Melipayamak::class,
             'farapayamak' => Farapayamak::class,
+            'farazsms' => Farazsms::class,
             'onesms' => OneSms::class,
             default => throw new ConfigurationException("Unknown SMS provider '$name'."),
         };

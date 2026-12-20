@@ -24,6 +24,7 @@ dataset('sms credit providers', [
     'melipayamak' => ['melipayamak', ['username' => 'meli', 'password' => 'secret'], 'https://rest.payamak-panel.com/api/SendSMS/GetCredit', ['RetStatus' => 1, 'Value' => '12345.67'], null, 'POST'],
     'farapayamak' => ['farapayamak', ['username' => 'fara', 'password' => 'secret'], 'https://rest.payamak-panel.com/api/SendSMS/GetCredit', ['RetStatus' => 1, 'Value' => '12345.67'], null, 'POST'],
     'onesms' => ['onesms', ['token' => 'key'], 'https://connect.onesms.ir/v1/account/balance', ['balance' => '12345.67', 'code' => 0], null, 'GET'],
+    'farazsms' => ['farazsms', ['token' => 'key'], 'https://api.iranpayamak.com/ws/v1/account/balance', ['status' => 'success', 'message' => null, 'data' => ['balanceAmount' => '12345.67', 'balanceCount' => 25, 'details' => []]], 'IRT', 'GET'],
 ]);
 
 dataset('sms batch providers', [
@@ -52,8 +53,8 @@ it('retrieves credit without losing precision or inventing a unit', function ($n
     if ($method === 'POST') {
         Http::assertSent(fn ($request) => $request['username'] === $config['username'] && $request['password'] === 'secret');
     }
-    if ($name === 'smsir' || $name === 'ghasedak' || $name === 'onesms') {
-        Http::assertSent(fn ($request) => $request->hasHeader(['smsir' => 'X-API-KEY', 'ghasedak' => 'ApiKey', 'onesms' => 'X-API-Key'][$name], 'key'));
+    if ($name === 'smsir' || $name === 'ghasedak' || $name === 'onesms' || $name === 'farazsms') {
+        Http::assertSent(fn ($request) => $request->hasHeader(['smsir' => 'X-API-KEY', 'ghasedak' => 'ApiKey', 'onesms' => 'X-API-Key', 'farazsms' => 'Api-Key'][$name], 'key'));
     }
     Http::assertSentCount(1);
 })->with('sms credit providers');
@@ -61,7 +62,7 @@ it('retrieves credit without losing precision or inventing a unit', function ($n
 it('accepts zero credit as a real balance', function ($name, $config, $url, $reply) {
     $field = match ($name) {
         'kavenegar' => 'entries.remaincredit', 'smsir' => 'data', 'ghasedak' => 'Data.Credit',
-        'sabanovin' => 'entry.balance', 'onesms' => 'balance', default => 'Value',
+        'sabanovin' => 'entry.balance', 'onesms' => 'balance', 'farazsms' => 'data.balanceAmount', default => 'Value',
     };
     data_set($reply, $field, 0);
     Http::fake([$url => Http::response($reply)]);
@@ -71,7 +72,7 @@ it('accepts zero credit as a real balance', function ($name, $config, $url, $rep
 it('rejects missing or invalid credit instead of returning a zero balance', function ($name, $config, $url, $reply) {
     $field = match ($name) {
         'kavenegar' => 'entries.remaincredit', 'smsir' => 'data', 'ghasedak' => 'Data.Credit',
-        'sabanovin' => 'entry.balance', 'onesms' => 'balance', default => 'Value',
+        'sabanovin' => 'entry.balance', 'onesms' => 'balance', 'farazsms' => 'data.balanceAmount', default => 'Value',
     };
     foreach ([null, false, [], 'invalid'] as $invalid) {
         data_set($reply, $field, $invalid);

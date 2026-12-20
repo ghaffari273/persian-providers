@@ -7,6 +7,7 @@ use Larevio\PersianProviders\Exceptions\ConfigurationException;
 use Larevio\PersianProviders\Exceptions\InvalidResponseException;
 use Larevio\PersianProviders\Exceptions\ProviderException;
 use Larevio\PersianProviders\Sms\Abstracts\SmsProvider;
+use Larevio\PersianProviders\Sms\Providers\Farazsms;
 
 it('sends Kavenegar messages and lookup templates with documented form fields', function () {
     Http::swap(new Factory);
@@ -252,6 +253,147 @@ it('does not advertise OneSMS batch or scheduled sending', function () {
     Http::fake();
 
     $sms = sms('onesms');
+
+    expect($sms->supportsBatch())->toBeFalse()->and($sms->supportsSchedule())->toBeFalse()->and($sms->supportsBalance())->toBeTrue();
+    expect(fn () => $sms->sendBatch([['phone' => '09120000000', 'text' => 'Hello']]))->toThrow(BadMethodCallException::class);
+    Http::assertNothingSent();
+});
+
+it('resolves Faraz SMS from the factory', function () {
+    expect(SmsProvider::make('farazsms', ['token' => 'key', 'line' => '3000505']))
+        ->toBeInstanceOf(Farazsms::class);
+});
+
+it('sends Faraz SMS bulk messages with the documented JSON fields', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://api.iranpayamak.com/ws/v1/sms/simple' => Http::response(['status' => 'success', 'data' => ['id' => 101], 'message' => ''], 201)]);
+
+    $gateway = SmsProvider::make('farazsms', ['token' => 'key', 'line' => '3000505']);
+
+    expect($gateway->sendBulk(['09120000000', '09120000001'], 'Hello'))->toBeTrue()
+        ->and($gateway->send('09120000000', 'Hello', '5000505'))->toBeTrue();
+    Http::assertSent(fn ($request) => $request->url() === 'https://api.iranpayamak.com/ws/v1/sms/simple'
+        && $request->method() === 'POST'
+        && $request->data() === [
+            'text' => 'Hello',
+            'recipients' => ['09120000000', '09120000001'],
+            'line_number' => '3000505',
+            'number_format' => 'english',
+        ]
+        && $request->hasHeader('Api-Key', 'key')
+        && $request->hasHeader('Accept', 'application/json')
+        && $request->hasHeader('Content-Type', 'application/json')
+        && ! isset($request['username'])
+        && ! isset($request['password']));
+    Http::assertSent(fn ($request) => $request['line_number'] === '5000505' && $request['recipients'] === ['09120000000']);
+    Http::assertSentCount(2);
+});
+
+it('sends Faraz SMS pattern variables as named attributes', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://api.iranpayamak.com/ws/v1/sms/pattern' => Http::response(['status' => 'success', 'data' => ['id' => 102], 'message' => ''])]);
+
+    expect(sms('farazsms')->to('09120000000')->templateId('pattern_code')->sendPattern(['code' => '12345']))->toBeTrue();
+    Http::assertSent(fn ($request) => $request->url() === 'https://api.iranpayamak.com/ws/v1/sms/pattern'
+        && $request['code'] === 'pattern_code'
+        && $request['recipient'] === '09120000000'
+        && $request['line_number'] === '3000505'
+        && $request['number_format'] === 'english'
+        && str_contains($request->body(), '"attributes":{"code":"12345"}')
+        && $request->hasHeader('Api-Key', 'key'));
+});
+
+it('omits empty Faraz SMS pattern attributes', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://api.iranpayamak.com/ws/v1/sms/pattern' => Http::response(['status' => 'success', 'data' => ['id' => 102], 'message' => ''])]);
+
+    expect(SmsProvider::make('farazsms')->sendPattern('pattern_code', [], '09120000000'))->toBeTrue();
+    Http::assertSent(fn ($request) => ! array_key_exists('attributes', $request->data())
+        && ! array_key_exists('schedule', $request->data()));
+});
+
+it('rejects invalid Faraz SMS pattern input before sending', function ($template, $args, $to) {
+    Http::swap(new Factory);
+    Http::fake();
+
+    expect(fn () => SmsProvider::make('farazsms')->sendPattern($template, $args, $to))->toThrow(InvalidArgumentException::class);
+    Http::assertNothingSent();
+})->with([
+    ['', ['code' => '12345'], '09120000000'],
+    [12, ['code' => '12345'], '09120000000'],
+    ['pattern_code', ['12345'], '09120000000'],
+    ['pattern_code', ['code' => ['12345']], '09120000000'],
+    ['pattern_code', ['code' => '12345'], ' '],
+]);
+
+it('requires a Faraz SMS line and token before sending', function ($config, $setting) {
+    Http::swap(new Factory);
+    Http::fake();
+
+    expect(fn () => SmsProvider::make('farazsms', $config)->send('09120000000', 'Hello'))->toThrow(ConfigurationException::class, "The '$setting' setting for 'farazsms' is empty.");
+    Http::assertNothingSent();
+})->with([
+    [['line' => ''], 'line'],
+    [['token' => ''], 'token'],
+]);
+
+it('reports Faraz SMS authentication failures with the provider message', function ($status, $message) {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response(['status' => 'error', 'data' => null, 'message' => $message], $status)]);
+
+    try {
+        SmsProvider::make('farazsms')->send('09120000000', 'Hello');
+        $this->fail('Expected an authentication failure.');
+    } catch (AuthenticationException $e) {
+        expect($e->provider)->toBe('farazsms')->and($e->getMessage())->toBe($message)->and($e->httpStatus)->toBe($status);
+    }
+})->with([
+    [401, 'Unauthorized'],
+    [403, 'Forbidden'],
+]);
+
+it('does not treat Faraz SMS errors or malformed replies as sent', function ($reply, $exception) {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => $reply]);
+
+    expect(fn () => SmsProvider::make('farazsms')->send('09120000000', 'Hello'))->toThrow($exception);
+    Http::assertSentCount(1);
+})->with([
+    'validation error' => fn () => [Http::response(['status' => 'error', 'data' => null, 'messages' => ['line_number' => ['The line number field is required.']]], 422), ProviderException::class],
+    'error status on HTTP 200' => fn () => [Http::response(['status' => 'error', 'data' => null, 'message' => 'Insufficient credit']), ProviderException::class],
+    'server error' => fn () => [Http::response(['status' => 'error', 'message' => 'Unavailable'], 500), ProviderException::class],
+    'non-JSON error' => fn () => [Http::response('Bad gateway', 502), ProviderException::class],
+    'non-JSON success' => fn () => [Http::response('OK'), InvalidResponseException::class],
+    'redirect' => fn () => [Http::response('', 302), InvalidResponseException::class],
+]);
+
+it('reads the Faraz SMS balance in tomans from the documented reply', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://api.iranpayamak.com/ws/v1/account/balance' => Http::response([
+        'status' => 'success',
+        'message' => null,
+        'data' => ['balanceAmount' => 5000, 'balanceCount' => 25, 'details' => []],
+    ])]);
+
+    $balance = sms('farazsms')->balance();
+
+    expect($balance->amount)->toBe('5000')->and($balance->unit)->toBe('IRT');
+    Http::assertSent(fn ($request) => $request->method() === 'GET'
+        && $request->hasHeader('Api-Key', 'key')
+        && $request->hasHeader('Accept', 'application/json'));
+});
+
+it('does not advertise Faraz SMS batch or scheduled sending', function () {
+    Http::swap(new Factory);
+    Http::fake();
+
+    $sms = sms('farazsms');
 
     expect($sms->supportsBatch())->toBeFalse()->and($sms->supportsSchedule())->toBeFalse()->and($sms->supportsBalance())->toBeTrue();
     expect(fn () => $sms->sendBatch([['phone' => '09120000000', 'text' => 'Hello']]))->toThrow(BadMethodCallException::class);

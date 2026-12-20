@@ -118,6 +118,11 @@ return [
             'token' => env('ONESMS_TOKEN', ''),
             'line' => env('ONESMS_LINE', ''),
         ],
+
+        'farazsms' => [
+            'token' => env('FARAZSMS_TOKEN', ''),
+            'line' => env('FARAZSMS_LINE', ''),
+        ],
     ],
 
     'inquiry' => [
